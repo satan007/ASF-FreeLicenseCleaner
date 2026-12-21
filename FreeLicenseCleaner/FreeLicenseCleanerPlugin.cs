@@ -318,7 +318,7 @@ internal sealed class FreeLicenseCleanerPlugin : IASF, IBot, IBotModules, IBotCo
 
 		return action switch {
 			"STATUS" => worker.GetStatusText(),
-			"SCAN" => await worker.TriggerFullScanAsync().ConfigureAwait(false),
+			"SCAN" => await worker.TriggerFullScanAsync(cancellationToken).ConfigureAwait(false),
 			"LIST" => worker.GetListText(),
 			"RETRY" => HandleRetry(worker, args),
 			_ => "Usage: flc <status|scan|list|retry <subid>>"

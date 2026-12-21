@@ -152,13 +152,15 @@ internal sealed partial class CleanerWorker : IDisposable {
 			: $"SubID {subID} is not tracked - run \"flc scan\" first, or check the ID.";
 	}
 
-	internal async Task<string> TriggerFullScanAsync() {
+	internal async Task<string> TriggerFullScanAsync(CancellationToken cancellationToken) {
 		try {
-			int added = await PerformFullScanAsync("manual trigger").ConfigureAwait(false);
+			int added = await PerformFullScanAsync("manual trigger", cancellationToken).ConfigureAwait(false);
 
 			await RefreshPlaytimeProtectionAsync().ConfigureAwait(false);
 
 			return $"Full scan complete, {added} new license(s) added. {GetStatusText()}";
+		} catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) {
+			throw;
 		} catch (Exception e) {
 			_bot.ArchiLogger.LogGenericException(e);
 
@@ -179,11 +181,11 @@ internal sealed partial class CleanerWorker : IDisposable {
 					(bool scanRequired, string reason) = _state.FullScanRequired(ScanLogicVersion, _options.FullScanIntervalMinutes);
 
 					if (scanRequired) {
-						await PerformFullScanAsync(reason).ConfigureAwait(false);
+						await PerformFullScanAsync(reason, cancellationToken).ConfigureAwait(false);
 						await RefreshPlaytimeProtectionAsync().ConfigureAwait(false);
 					}
 
-					delay = await ProcessOnePendingAsync().ConfigureAwait(false);
+					delay = await ProcessOnePendingAsync(cancellationToken).ConfigureAwait(false);
 				}
 			} catch (OperationCanceledException) {
 				break;
@@ -203,7 +205,7 @@ internal sealed partial class CleanerWorker : IDisposable {
 		_bot.ArchiLogger.LogGenericInfo("Free License Cleaner loop stopped.");
 	}
 
-	private async Task<TimeSpan> ProcessOnePendingAsync() {
+	private async Task<TimeSpan> ProcessOnePendingAsync(CancellationToken cancellationToken) {
 		(uint SubID, LicenseRecord Record)? next = _state.GetNextPending();
 
 		if (next == null) {
@@ -250,7 +252,9 @@ internal sealed partial class CleanerWorker : IDisposable {
 		EResult result;
 
 		try {
-			result = await _bot.Actions.RemoveLicensePackage(subID).ConfigureAwait(false);
+			result = await _bot.Actions.RemoveLicensePackage(subID, cancellationToken).ConfigureAwait(false);
+		} catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) {
+			throw;
 		} catch (Exception e) {
 			_bot.ArchiLogger.LogGenericException(e);
 			_state.MarkAttempt(subID, LicenseStatus.Pending, e.Message, false);
@@ -390,11 +394,7 @@ internal sealed partial class CleanerWorker : IDisposable {
 
 	/// <summary>Owned appID -> playtime_forever (minutes), straight from Steam's Player_GetOwnedGames unified message (ASF's own GetOwnedGames() wrapper discards playtime, so we call the service ourselves).</summary>
 	private async Task<Dictionary<uint, int>?> GetOwnedPlaytimeByAppIdAsync() {
-		SteamUnifiedMessages? unifiedMessages = _bot.GetHandler<SteamUnifiedMessages>();
-
-		if (unifiedMessages == null) {
-			return null;
-		}
+		SteamUnifiedMessages unifiedMessages = _bot.GetRequiredHandler<SteamUnifiedMessages>();
 
 		Player playerService = unifiedMessages.CreateService<Player>();
 
@@ -494,7 +494,7 @@ internal sealed partial class CleanerWorker : IDisposable {
 		return result;
 	}
 
-	private async Task<int> PerformFullScanAsync(string reason) {
+	private async Task<int> PerformFullScanAsync(string reason, CancellationToken cancellationToken) {
 		_bot.ArchiLogger.LogGenericInfo($"Full Steam license scan starting. Reason: {reason}");
 
 		List<FreeLicenseCandidate> licenses = new();
@@ -506,7 +506,7 @@ internal sealed partial class CleanerWorker : IDisposable {
 		while ((nextUri != null) && (page < _options.MaxStorePages)) {
 			page++;
 
-			using HtmlDocumentResponse? response = await _bot.ArchiWebHandler.UrlGetToHtmlDocumentWithSession(nextUri).ConfigureAwait(false);
+			using HtmlDocumentResponse? response = await _bot.ArchiWebHandler.UrlGetToHtmlDocumentWithSession(nextUri, cancellationToken: cancellationToken).ConfigureAwait(false);
 
 			IDocument? document = response?.Content;
 
@@ -547,7 +547,7 @@ internal sealed partial class CleanerWorker : IDisposable {
 			}
 
 			if (nextUri != null) {
-				await Task.Delay(_options.StorePageDelayMilliseconds).ConfigureAwait(false);
+				await Task.Delay(_options.StorePageDelayMilliseconds, cancellationToken).ConfigureAwait(false);
 			}
 		}
 
