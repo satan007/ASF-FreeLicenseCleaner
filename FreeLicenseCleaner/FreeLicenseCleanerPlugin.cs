@@ -5,6 +5,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Composition;
 using System.IO;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using ArchiSteamFarm;
 using ArchiSteamFarm.Core;
@@ -52,7 +53,7 @@ namespace FreeLicenseCleaner;
 /// </summary>
 [Export(typeof(IPlugin))]
 [SuppressMessage("ReSharper", "MemberCanBeFileLocal")]
-internal sealed class FreeLicenseCleanerPlugin : IASF, IBot, IBotModules, IBotCommand2, IGitHubPluginUpdates {
+internal sealed class FreeLicenseCleanerPlugin : IASF, IBot, IBotModules, IBotCommand, IGitHubPluginUpdates {
 	private static class ConfigKeys {
 		public const string Enabled = "FreeLicenseCleanerEnabled";
 		public const string DryRun = "FreeLicenseCleanerDryRun";
@@ -143,7 +144,7 @@ internal sealed class FreeLicenseCleanerPlugin : IASF, IBot, IBotModules, IBotCo
 		}
 	}
 
-	public Task OnLoaded() {
+	public Task OnLoaded(CancellationToken cancellationToken = default) {
 		if (IsInstalledDirectlyInSharedPluginsFolder()) {
 			WarnAboutUnsafeInstallLocationOnce();
 		}
@@ -243,11 +244,11 @@ internal sealed class FreeLicenseCleanerPlugin : IASF, IBot, IBotModules, IBotCo
 		}
 	}
 
-	public Task OnASFInit(IReadOnlyDictionary<string, JsonElement>? additionalConfigProperties = null) => Task.CompletedTask;
+	public Task OnASFInit(IReadOnlyDictionary<string, JsonElement>? additionalConfigProperties = null, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
-	public Task OnBotInit(Bot bot) => Task.CompletedTask;
+	public Task OnBotInit(Bot bot, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
-	public Task OnBotInitModules(Bot bot, IReadOnlyDictionary<string, JsonElement>? additionalConfigProperties = null) {
+	public Task OnBotInitModules(Bot bot, IReadOnlyDictionary<string, JsonElement>? additionalConfigProperties = null, CancellationToken cancellationToken = default) {
 		bool enabled = false;
 		CleanerOptions options = new();
 
@@ -287,7 +288,7 @@ internal sealed class FreeLicenseCleanerPlugin : IASF, IBot, IBotModules, IBotCo
 		return Task.CompletedTask;
 	}
 
-	public async Task OnBotDestroy(Bot bot) {
+	public async Task OnBotDestroy(Bot bot, CancellationToken cancellationToken = default) {
 		if (Workers.TryRemove(bot, out CleanerWorker? worker)) {
 			await StopAndDisposeAsync(worker).ConfigureAwait(false);
 		}
@@ -299,13 +300,13 @@ internal sealed class FreeLicenseCleanerPlugin : IASF, IBot, IBotModules, IBotCo
 		worker.Dispose();
 	}
 
-	public async Task<string?> OnBotCommand(Bot bot, EAccess access, string message, string[] args, ulong steamID = 0) {
+	public async Task<string?> OnBotCommand(Bot bot, EBotUserAccess access, string message, string[] args, ulong steamID = 0, CancellationToken cancellationToken = default) {
 		if ((args.Length == 0) || !args[0].Equals("FLC", StringComparison.OrdinalIgnoreCase)) {
 			return null;
 		}
 
 		// Same access level ASF itself requires for the native rmlicense command.
-		if (access < EAccess.Master) {
+		if (access < EBotUserAccess.Master) {
 			return null;
 		}
 
