@@ -17,10 +17,6 @@ namespace FreeLicenseCleaner;
 /// original script's SQLite connection.
 /// </summary>
 internal sealed class StateStore {
-	private static readonly JsonSerializerOptions SerializerOptions = new() {
-		WriteIndented = true
-	};
-
 	private readonly string _filePath;
 	private readonly object _lock = new();
 	private readonly CleanerState _state;
@@ -40,7 +36,7 @@ internal sealed class StateStore {
 			using StreamReader reader = new(stream);
 			string json = reader.ReadToEnd();
 
-			return JsonSerializer.Deserialize<CleanerState>(json) ?? new CleanerState();
+			return JsonSerializer.Deserialize(json, CleanerJsonContext.Default.CleanerState) ?? new CleanerState();
 		} catch (Exception) {
 			// Corrupted/unreadable state file - start fresh rather than
 			// crash the bot that loaded us.
@@ -49,7 +45,7 @@ internal sealed class StateStore {
 	}
 
 	private void SaveUnlocked() {
-		string json = JsonSerializer.Serialize(_state, SerializerOptions);
+		string json = JsonSerializer.Serialize(_state, CleanerJsonContext.Default.CleanerState);
 
 		string? directory = Path.GetDirectoryName(_filePath);
 
