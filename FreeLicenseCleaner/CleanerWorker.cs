@@ -189,6 +189,10 @@ internal sealed partial class CleanerWorker : IDisposable {
 				}
 			} catch (OperationCanceledException) {
 				break;
+			} catch (MissingMethodException e) {
+				_bot.ArchiLogger.LogGenericException(e);
+				_bot.ArchiLogger.LogGenericInfo("Stopping cleaner loop: incompatible runtime API. Update the plugin before retrying.");
+				break;
 			} catch (Exception e) {
 				_bot.ArchiLogger.LogGenericException(e);
 

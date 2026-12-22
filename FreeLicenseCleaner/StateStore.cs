@@ -36,7 +36,9 @@ internal sealed class StateStore {
 		}
 
 		try {
-			string json = File.ReadAllText(filePath);
+			using FileStream stream = new(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+			using StreamReader reader = new(stream);
+			string json = reader.ReadToEnd();
 
 			return JsonSerializer.Deserialize<CleanerState>(json) ?? new CleanerState();
 		} catch (Exception) {
@@ -57,7 +59,10 @@ internal sealed class StateStore {
 
 		string tempPath = _filePath + ".tmp";
 
-		File.WriteAllText(tempPath, json);
+		using (FileStream stream = new(tempPath, FileMode.Create, FileAccess.Write, FileShare.None)) {
+			using StreamWriter writer = new(stream);
+			writer.Write(json);
+		}
 		File.Move(tempPath, _filePath, true);
 	}
 
