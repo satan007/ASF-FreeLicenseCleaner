@@ -2,7 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text.Json;
+using ArchiSteamFarm.Helpers.Json;
+using ArchiSteamFarm.NLog;
 
 namespace FreeLicenseCleaner;
 
@@ -21,12 +22,12 @@ internal sealed class StateStore {
 	private readonly object _lock = new();
 	private readonly CleanerState _state;
 
-	internal StateStore(string filePath) {
+	internal StateStore(string filePath, ArchiLogger? logger = null) {
 		_filePath = filePath;
-		_state = Load(filePath);
+		_state = Load(filePath, logger);
 	}
 
-	private static CleanerState Load(string filePath) {
+	private static CleanerState Load(string filePath, ArchiLogger? logger) {
 		if (!File.Exists(filePath)) {
 			return new CleanerState();
 		}
@@ -36,16 +37,18 @@ internal sealed class StateStore {
 			using StreamReader reader = new(stream);
 			string json = reader.ReadToEnd();
 
-			return JsonSerializer.Deserialize(json, CleanerJsonContext.Default.CleanerState) ?? new CleanerState();
-		} catch (Exception) {
-			// Corrupted/unreadable state file - start fresh rather than
+			return json.ToJsonObject<CleanerState>() ?? new CleanerState();
+		} catch (Exception e) when (e is not MissingMethodException and not TypeLoadException) {
+			// Corrupted/unreadable state file - log and start fresh rather than
 			// crash the bot that loaded us.
+			logger?.LogGenericWarningException(e);
+
 			return new CleanerState();
 		}
 	}
 
 	private void SaveUnlocked() {
-		string json = JsonSerializer.Serialize(_state, CleanerJsonContext.Default.CleanerState);
+		string json = _state.ToJsonText(writeIndented: true);
 
 		string? directory = Path.GetDirectoryName(_filePath);
 

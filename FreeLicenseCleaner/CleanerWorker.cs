@@ -56,7 +56,7 @@ internal sealed partial class CleanerWorker : IDisposable {
 
 		Directory.CreateDirectory(dataDirectory);
 
-		_state = new StateStore(Path.Combine(dataDirectory, $"{bot.BotName}.json"));
+		_state = new StateStore(Path.Combine(dataDirectory, $"{bot.BotName}.json"), bot.ArchiLogger);
 	}
 
 	internal void Start() => _loopTask = Task.Run(() => RunLoopAsync(_cts.Token));
@@ -189,7 +189,7 @@ internal sealed partial class CleanerWorker : IDisposable {
 				}
 			} catch (OperationCanceledException) {
 				break;
-			} catch (MissingMethodException e) {
+			} catch (Exception e) when (e is MissingMethodException or TypeLoadException) {
 				_bot.ArchiLogger.LogGenericException(e);
 				_bot.ArchiLogger.LogGenericInfo("Stopping cleaner loop: incompatible runtime API. Update the plugin before retrying.");
 				break;
